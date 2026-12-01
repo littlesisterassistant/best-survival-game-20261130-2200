@@ -1,19 +1,94 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Block Dodger</title>
+<title>Emberwild — Survive the Night</title>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #11141b; }
-  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
-  /* Read aloud, never shown: the status line screen readers announce. */
-  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #101a12; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: #f2f2e8; }
+  body { display: flex; align-items: center; justify-content: center; min-height: 100vh; }
+  #app { position: relative; width: 1280px; height: 800px; box-shadow: 0 0 0 4px #233322, 0 12px 40px rgba(0,0,0,.6); }
+  canvas { display: block; width: 1280px; height: 800px; background: #7ec3ee; }
+  .panel { background: rgba(12, 20, 14, 0.72); border: 1px solid rgba(255,255,255,.18); border-radius: 10px; backdrop-filter: blur(2px); }
+  #topbar { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; justify-content: space-between; align-items: flex-start; pointer-events: none; }
+  #dayBox { padding: 8px 14px; }
+  #dayLabel { font-size: 22px; font-weight: 800; letter-spacing: .5px; }
+  #clockLabel { font-size: 15px; margin-top: 2px; color: #ffe9a8; }
+  #bars { padding: 10px 14px; text-align: right; }
+  .barRow { display: flex; align-items: center; gap: 8px; justify-content: flex-end; margin: 3px 0; }
+  .barRow .lbl { font-size: 12px; font-weight: 700; width: 58px; text-align: right; letter-spacing: .5px; }
+  .bar { width: 180px; height: 14px; background: rgba(0,0,0,.55); border-radius: 7px; overflow: hidden; border: 1px solid rgba(255,255,255,.25); }
+  .bar > div { height: 100%; border-radius: 7px; transition: width .2s; }
+  #healthFill { background: #e5484d; width: 100%; }
+  #hungerFill { background: #f5a623; width: 100%; }
+  .barRow .num { font-size: 13px; font-weight: 700; width: 26px; text-align: left; }
+  #bottombar { position: absolute; left: 10px; right: 10px; bottom: 10px; display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; }
+  #inventory { display: flex; gap: 8px; padding: 8px 10px; pointer-events: auto; }
+  .slot { min-width: 74px; text-align: center; padding: 6px 8px; background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.22); border-radius: 8px; }
+  .slot .name { font-size: 11px; font-weight: 700; letter-spacing: .5px; color: #cfe3c0; }
+  .slot .count { font-size: 20px; font-weight: 800; line-height: 1.1; }
+  #buildBox { display: flex; gap: 8px; padding: 8px 10px; pointer-events: auto; align-items: center; }
+  #buildBox button, #eatBtn { font: inherit; font-size: 13px; font-weight: 700; color: #fff; background: #7a5a22; border: 1px solid #d9b45b; border-radius: 8px; padding: 9px 12px; cursor: pointer; }
+  #buildBox button:hover:not(:disabled), #eatBtn:hover { background: #97702c; }
+  #buildBox button:disabled { opacity: .45; cursor: not-allowed; }
+  #eatBtn { background: #2e6b34; border-color: #7cc184; }
+  #eatBtn:hover { background: #3a8542; }
+  #toast { position: absolute; top: 168px; left: 50%; transform: translateX(-50%); padding: 8px 18px; font-size: 16px; font-weight: 600; transition: opacity .3s; pointer-events: none; white-space: nowrap; }
+  #help { position: absolute; bottom: 88px; left: 50%; transform: translateX(-50%); font-size: 13px; color: rgba(255,255,255,.92); text-shadow: 0 1px 3px #000; pointer-events: none; white-space: nowrap; }
+  #gameover { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(8, 8, 16, 0.72); }
+  #gameover.hidden { display: none; }
+  #overCard { text-align: center; padding: 34px 48px; max-width: 560px; }
+  #overCard h1 { margin: 0 0 6px; font-size: 38px; color: #ffb454; }
+  #overCard p { margin: 8px 0; font-size: 17px; }
+  #overCard .big { font-size: 22px; font-weight: 800; }
+  #restartBtn { margin-top: 14px; font: inherit; font-size: 16px; font-weight: 800; color: #fff; background: #b0413e; border: 1px solid #ff9d9a; border-radius: 10px; padding: 12px 26px; cursor: pointer; }
+  #restartBtn:hover { background: #c8504d; }
 </style>
 </head>
 <body>
-<canvas id="game" aria-label="Block Dodger: move the paddle left and right to dodge falling blocks and catch coins"></canvas>
-<p id="status" role="status" aria-live="polite"></p>
-<script type="module" src="./src/main.js"></script>
+<div id="app">
+  <canvas id="game" width="1280" height="800"></canvas>
+
+  <div id="topbar">
+    <div id="dayBox" class="panel">
+      <div id="dayLabel">Day 1</div>
+      <div id="clockLabel">☀ 06:00 · Daylight</div>
+    </div>
+    <div id="bars" class="panel">
+      <div class="barRow"><span class="lbl">HEALTH</span><div class="bar"><div id="healthFill"></div></div><span class="num" id="healthNum">100</span></div>
+      <div class="barRow"><span class="lbl">HUNGER</span><div class="bar"><div id="hungerFill"></div></div><span class="num" id="hungerNum">100</span></div>
+    </div>
+  </div>
+
+  <div id="toast" class="panel">Gather wood and stone before dark</div>
+  <div id="help">WASD move · E gather · Q eat berry · Space shove a wolf · 1 campfire · 2 shelter · click ground to walk, click a node to gather</div>
+
+  <div id="bottombar">
+    <div id="inventory" class="panel">
+      <div class="slot"><div class="name">WOOD</div><div class="count" id="invWood">0</div></div>
+      <div class="slot"><div class="name">STONE</div><div class="count" id="invStone">0</div></div>
+      <div class="slot"><div class="name">BERRY</div><div class="count" id="invBerry">0</div></div>
+      <div class="slot"><div class="name">CAMPFIRE</div><div class="count" id="invFire">—</div></div>
+      <div class="slot"><div class="name">SHELTER</div><div class="count" id="invShelter">—</div></div>
+    </div>
+    <div id="buildBox" class="panel">
+      <button id="eatBtn" type="button">Eat berry (Q)</button>
+      <button id="buildFireBtn" type="button">[1] Campfire · 5 wood + 3 stone</button>
+      <button id="buildShelterBtn" type="button">[2] Shelter · 8 wood + 4 stone</button>
+    </div>
+  </div>
+
+  <div id="gameover" class="hidden">
+    <div id="overCard" class="panel">
+      <h1>The wild claims you</h1>
+      <p class="big">You survived <span id="overDays">1</span> day<span id="overPlural">s</span></p>
+      <p>Wolves driven off: <span id="overWolves">0</span> · Things gathered: <span id="overGathered">0</span></p>
+      <p>Dawn will come for someone else. Try again?</p>
+      <button id="restartBtn" type="button">Survive again (R)</button>
+    </div>
+  </div>
+</div>
+<script type="module" src="./src/main.mjs"></script>
 </body>
 </html>
